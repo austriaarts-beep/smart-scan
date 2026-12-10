@@ -119,7 +119,10 @@ function exportCSV(){const day=$('day').value;const events=data.events.filter(x=
 $('startBtn').onclick=startCam;$('offBtn').onclick=stopCam;$('day').value=today();$('day').onchange=render;$('exportBtn').onclick=exportCSV;
 $('undoBtn').onclick=()=>{const day=$('day').value;let i=data.events.length-1;while(i>=0&&data.events[i].day!==day)i--;if(i<0)return;const item=data.events[i];if(!confirm('Letzten Scan für '+day+' entfernen? '+item.barcode))return;const events=data.events.slice();events.splice(i,1);if(save({...data,events})){render();note('Letzter Scan entfernt: '+item.barcode);}};
 $('mapBtn').onclick=()=>{const v=$('article').value.trim();if(!lastBarcode||!v||Object.prototype.hasOwnProperty.call(CATALOG,lastBarcode))return;if(save({...data,articles:{...data.articles,[lastBarcode]:v}})){render();note('Artikelnummer gespeichert: '+v);}};
-window.addEventListener('pagehide',stopCam);document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){active=false;resetScan();status('Verkauf pausiert – START erneut scannen','#ffd6d6');}});
+window.addEventListener('pagehide', stopCam);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopCam();
+});
 render();if(!storageOK){status('Lokaler Speicher nicht verfügbar','#ffd6d6');note('Verkauf kann erst mit funktionierendem Browserspeicher gestartet werden.');}
 </script>
 </body></html>

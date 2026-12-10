@@ -1,78 +1,117 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Austria Arts – Smart Scan</title>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f6f6f6; }
-    h1 { font-size: 20px; }
-    #status { margin: 8px 0; padding: 12px; border-radius: 8px; background: #fff; }
-    video { width: 100%; max-width: 420px; border-radius: 12px; background: #000; }
-    button { padding: 12px 18px; font-size: 16px; background: #167c40; color: white; border: 0; border-radius: 8px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Austria Arts – Smart Scan</title>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f6f6f6;color:#171717}main{max-width:640px;margin:auto}h1{font-size:22px}h2{font-size:18px}#status,.panel{padding:12px;border-radius:10px;background:white;margin:10px 0}#status{font-weight:700}video{display:block;width:100%;max-width:420px;max-height:46vh;object-fit:contain;border-radius:12px;background:#000}button{padding:12px 14px;font:inherit;background:#167c40;color:white;border:0;border-radius:8px;margin:4px 4px 4px 0}button.secondary{background:#e9e9e9;color:#222}button:disabled{opacity:.45}small{display:block;color:#555}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 4px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}th:last-child,td:last-child{text-align:right}#last{min-height:2.5em}input{font:inherit;max-width:100%;padding:8px} .scroll{overflow-x:auto}
+</style>
 </head>
-<body>
-  <h1>Austria Arts – Smart Scan</h1>
-  <div id="status">Status: wartet auf START</div>
-  <video id="video" autoplay muted playsinline></video>
-  <p><button id="startBtn">START Kamera</button></p>
-  <script>
-    const statusEl = document.getElementById('status');
-    const video = document.getElementById('video');
-    const btn = document.getElementById('startBtn');
-    const START_MARKER = 'AUSTRIA_ARTS_SMART_SCAN:START';
-    const STOP_MARKER = 'AUSTRIA_ARTS_SMART_SCAN:STOP';
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    let running = false;
-
-    function setStatus(text, color = '#fff') {
-      statusEl.textContent = text;
-      statusEl.style.background = color;
-    }
-
-    async function startCam() {
-      if (running) return;
-      try {
-        if (typeof jsQR !== 'function') {
-          throw new Error('QR-Bibliothek nicht geladen');
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: false
-        });
-        video.srcObject = stream;
-        await video.play();
-        running = true;
-        btn.disabled = true;
-        setStatus('Suche START- oder STOP-Code');
-        requestAnimationFrame(tick);
-      } catch (error) {
-        setStatus('Fehler: ' + error.message, '#ffd6d6');
-      }
-    }
-
-    function tick() {
-      if (!running) return;
-      if (video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ctx.drawImage(video, 0, 0);
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const code = jsQR(imageData.data, canvas.width, canvas.height);
-        if (code && code.data) {
-          if (code.data === START_MARKER) {
-            setStatus('Verkauf aktiv', '#b8efc5');
-          } else if (code.data === STOP_MARKER) {
-            setStatus('Verkauf pausiert', '#ffd6d6');
-          }
-        }
-      }
-      requestAnimationFrame(tick);
-    }
-    btn.onclick = startCam;
-  </script>
-</body>
-</html>
+<body><main>
+<h1>Austria Arts – Smart Scan 2.0</h1>
+<div id="status" role="status">Status: wartet auf START</div>
+<video id="video" autoplay muted playsinline></video>
+<button id="startBtn">START Kamera</button><button id="offBtn" class="secondary" disabled>Kamera ausschalten</button>
+<div class="panel"><strong id="last" role="status">Noch kein Produkt gescannt.</strong><small>Jeweils nur einen Barcode zeigen. Für einen weiteren gleichen Artikel den Barcode mindestens 2 Sekunden vollständig aus dem Kamerabild nehmen.</small></div>
+<div class="panel">
+<h2>Verkaufsliste – Wien</h2>
+<label for="day">Datum: </label><input type="date" id="day">
+<p>Gesamt: <strong id="total">0</strong> Stück</p>
+<div class="scroll"><table><thead><tr><th>Produktbarcode</th><th>Artikelnummer</th><th>Stück</th></tr></thead><tbody id="rows"></tbody></table></div>
+<button id="exportBtn">Excel-CSV exportieren</button><button id="undoBtn" class="secondary">Letzten Scan rückgängig</button>
+<p><small>Speicherung nur in diesem Browser. Regelmäßig exportieren. Kein Lagerabzug, keine Kassenbuchung, keine Cloud-Synchronisierung.</small></p>
+</div>
+<div class="panel"><h2>Artikelnummer zuordnen (optional)</h2><label for="article">Artikelnummer für zuletzt gescannten Barcode:</label><br><input id="article" maxlength="60" placeholder="z. B. 1301"><button id="mapBtn" class="secondary" disabled>Zuordnen</button><small id="mapLabel">Erst ein Produkt scannen.</small></div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const START = 'AUSTRIA_ARTS_SMART_SCAN:START';
+const STOP = 'AUSTRIA_ARTS_SMART_SCAN:STOP';
+const KEY = 'austria-arts-smart-scan-v2';
+const video = $('video'), canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d',{willReadFrequently:true});
+const localDate = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Vienna',year:'numeric',month:'2-digit',day:'2-digit'});
+const localTime = new Intl.DateTimeFormat('de-AT',{timeZone:'Europe/Vienna',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const today = () => localDate.format(new Date());
+let data = {events:[], articles:{}};
+let storageOK = true;
+try { const s = localStorage.getItem(KEY); if(s){const parsed=JSON.parse(s); if(!Array.isArray(parsed.events)||!parsed.articles)throw Error('Ungültige gespeicherte Daten'); data=parsed;} localStorage.setItem(KEY,JSON.stringify(data)); } catch(e){storageOK=false;}
+let active=false, running=false, starting=false, stream=null, reader=null, timer=null;
+let lastBarcode='', locked='', lastSeen=0, candidate='', hits=0, candidateAt=0;
+let audio=null;
+function status(text,color='#fff'){ $('status').textContent=text; $('status').style.background=color; }
+function note(text){ $('last').textContent=text; }
+function save(next){try{localStorage.setItem(KEY,JSON.stringify(next));data=next;return true;}catch(e){storageOK=false;active=false;status('Speicherfehler – Verkauf pausiert','#ffd6d6');note('Nicht gespeichert. Bitte vorhandene Liste exportieren.');return false;}}
+function resetScan(){locked='';lastSeen=0;candidate='';hits=0;candidateAt=0;}
+function command(value){
+ if(value===START || value==='AA_SMARTSCAN_START_2026'){
+  if(!storageOK || !reader){status('Verkauf nicht verfügbar – Speicher oder Barcode-Bibliothek prüfen','#ffd6d6');return true;}
+  if(!active){active=true;resetScan();status('Verkauf aktiv','#b8efc5');note('Produktbarcode vor die Kamera halten.');}return true;
+ }
+ if(value===STOP || value==='AA_SMARTSCAN_STOP_2026'){
+  if(active)resetScan();active=false;status('Verkauf pausiert','#ffd6d6');return true;
+ }
+ return false;
+}
+function beep(){try{if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.12);}catch(e){}}
+function record(code){
+ if(!active||!storageOK)return false;
+ const now=new Date(); const event={barcode:code,day:localDate.format(now),time:localTime.format(now),iso:now.toISOString()};
+ if(!save({...data,events:[...data.events,event]}))return false;
+ lastBarcode=code; $('mapBtn').disabled=false;$('article').value=data.articles[code]||'';$('mapLabel').textContent='Barcode: '+code;
+ $('day').value=event.day;render();const n=data.events.filter(x=>x.day===event.day&&x.barcode===code).length;note('✓ Erfasst: '+code+' – heute '+n+' Stück');beep();return true;
+}
+function processProduct(code, now){
+ if(!active)return;
+ if(!code){if(locked&&now-lastSeen>=2000){locked='';}if(now-candidateAt>1000){candidate='';hits=0;}return;}
+ if(code===locked){lastSeen=now;candidate='';hits=0;return;}
+ if(candidate!==code||now-candidateAt>1000){candidate=code;hits=1;}else{hits++;}
+ candidateAt=now;
+ if(hits>=2){if(record(code)){locked=code;lastSeen=now;}candidate='';hits=0;}
+}
+function validGTIN(code){if(!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(code))return false;let sum=0,w=3;for(let i=code.length-2;i>=0;i--){sum+=Number(code[i])*w;w=w===3?1:3;}return (10-sum%10)%10===Number(code.at(-1));}
+function productResult(result){
+ if(!result)return '';const code=String(result.getText()).trim(),f=result.getBarcodeFormat(),B=ZXingBrowser.BarcodeFormat;
+ if([B.EAN_13,B.EAN_8,B.UPC_A,B.ITF].includes(f)&&validGTIN(code))return code.length===12?'0'+code:code;
+ if(f===B.CODE_128&&/^\d{4,30}$/.test(code))return code;
+ return '';
+}
+function tick(){
+ if(!running)return;
+ try{
+  if(video.readyState>=2&&video.videoWidth>0){
+   const scale=Math.min(1,1280/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);ctx.drawImage(video,0,0,canvas.width,canvas.height);
+   const frame=ctx.getImageData(0,0,canvas.width,canvas.height);const qr=jsQR(frame.data,canvas.width,canvas.height,{inversionAttempts:'dontInvert'});
+   if(qr&&command(qr.data.trim())){ /* Steuer-QR hat Vorrang */ }
+   else if(active&&reader){let result=null;try{result=reader.decodeFromCanvas(canvas);}catch(e){if(!['NotFoundException','ChecksumException','FormatException'].includes(e.name)&&!['NotFoundException','ChecksumException','FormatException'].includes(e.constructor?.name)){/* kein Ergebnis; nächstes Bild */}}processProduct(productResult(result),performance.now());}
+  }
+ }catch(e){active=false;status('Scanfehler – Verkauf pausiert','#ffd6d6');note(e.message);}
+ if(running)timer=setTimeout(tick,200);
+}
+async function startCam(){
+ if(running||starting)return;starting=true;$('startBtn').disabled=true;
+ try{
+  if(typeof jsQR!=='function')throw Error('QR-Bibliothek nicht geladen. Internetverbindung prüfen.');
+  if(typeof ZXingBrowser==='undefined'||!ZXingBrowser.BrowserMultiFormatReader)throw Error('Barcode-Bibliothek nicht geladen. Internetverbindung prüfen.');
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('Bitte die HTTPS-Webseite in Safari öffnen.');
+  reader=new ZXingBrowser.BrowserMultiFormatReader();
+  try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){audio=audio||new AC();audio.resume().catch(()=>{});}}catch(e){}
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;await video.play();running=true;active=false;resetScan();$('offBtn').disabled=false;status('Suche START- oder STOP-Code');tick();
+ }catch(e){stopCam();status('Fehler: '+e.message,'#ffd6d6');}finally{starting=false;if(!running)$('startBtn').disabled=false;}
+}
+function stopCam(){running=false;active=false;clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;resetScan();$('startBtn').disabled=false;$('offBtn').disabled=true;status('Kamera aus – Verkauf pausiert','#ffd6d6');}
+function render(){const day=$('day').value;const rows=data.events.filter(x=>x.day===day);const counts=new Map();for(const x of rows)counts.set(x.barcode,(counts.get(x.barcode)||0)+1);$('total').textContent=rows.length;$('rows').replaceChildren();for(const [code,count] of counts){const tr=document.createElement('tr');for(const v of [code,data.articles[code]||'—',String(count)]){const td=document.createElement('td');td.textContent=v;tr.append(td);}$('rows').append(tr);}if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=3;td.textContent='Noch keine Verkäufe für diesen Tag.';tr.append(td);$('rows').append(tr);}$('undoBtn').disabled=!storageOK||!rows.length;$('exportBtn').disabled=!rows.length;}
+function csvCell(v){let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
+function exportCSV(){const day=$('day').value;const events=data.events.filter(x=>x.day===day);if(!events.length)return;const lines=[['Datum','Uhrzeit (Wien)','Produktbarcode','Artikelnummer','Stückzahl'],...events.map(x=>[x.day,x.time,x.barcode,data.articles[x.barcode]||'',1])];const blob=new Blob(['\uFEFF'+lines.map(r=>r.map(csvCell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Austria_Arts_Verkauf_'+day+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+$('startBtn').onclick=startCam;$('offBtn').onclick=stopCam;$('day').value=today();$('day').onchange=render;$('exportBtn').onclick=exportCSV;
+$('undoBtn').onclick=()=>{const day=$('day').value;let i=data.events.length-1;while(i>=0&&data.events[i].day!==day)i--;if(i<0)return;const item=data.events[i];if(!confirm('Letzten Scan für '+day+' entfernen? '+item.barcode))return;const events=data.events.slice();events.splice(i,1);if(save({...data,events})){render();note('Letzter Scan entfernt: '+item.barcode);}};
+$('mapBtn').onclick=()=>{const v=$('article').value.trim();if(!lastBarcode||!v)return;if(save({...data,articles:{...data.articles,[lastBarcode]:v}})){render();note('Artikelnummer gespeichert: '+v);}};
+window.addEventListener('pagehide',stopCam);document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){active=false;resetScan();status('Verkauf pausiert – START erneut scannen','#ffd6d6');}});
+render();if(!storageOK){status('Lokaler Speicher nicht verfügbar','#ffd6d6');note('Verkauf kann erst mit funktionierendem Browserspeicher gestartet werden.');}
+</script>
+</body></html>
